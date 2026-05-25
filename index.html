@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MediBridge AI – Smart Health Assistant</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <!-- NAVIGATION BAR -->
+    <nav class="navbar">
+      <div class="nav-logo">🏥 MediBridge AI</div>
+      <ul class="nav-links">
+        <li><a href="index.html#home" class="active">Home</a></li>
+        <li><a href="index.html#about">About</a></li>
+        <li><a href="index.html#services">Services</a></li>
+        <li><a href="index.html#contact">Contact</a></li>
+        <li><a href="login.html" class="btn-login">Login</a></li>
+        <li><a href="register.html" class="btn-register">Register</a></li>
+      </ul>
+      <!-- Hamburger menu for mobile -->
+      <div class="hamburger" onclick="toggleMenu()">☰</div>
+    </nav>
+
+    <!-- HERO SECTION -->
+    <section class="hero" id="home">
+      <div class="hero-text">
+        <h1>Your Health, Powered by AI</h1>
+        <p>
+          Book appointments, check symptoms, and connect with doctors — all in
+          one place.
+        </p>
+        <a href="register.html" class="btn-primary">Get Started Free</a>
+        <a href="chatbot.php" class="btn-secondary">Try AI Chatbot</a>
+      </div>
+      <div class="hero-image">
+        <img src="doctor ilustration.png" alt="Doctor illustration" />
+      </div>
+    </section>
+
+    <!-- FEATURES SECTION -->
+    <section class="features">
+      <h2>Why Choose MediBridge AI?</h2>
+      <div class="feature-cards">
+        <div class="feature-card">
+          <span class="icon">🤖</span>
+          <h3>AI Symptom Checker</h3>
+          <p>Describe your symptoms and get instant guidance.</p>
+        </div>
+        <div class="feature-card">
+          <span class="icon">📅</span>
+          <h3>Smart Scheduling</h3>
+          <p>Book appointments with your preferred doctor easily.</p>
+        </div>
+        <div class="feature-card">
+          <span class="icon">👨‍⚕️</span>
+          <h3>Doctors</h3>
+          <p>Connect with verified medical professionals.</p>
+        </div>
+        <div class="feature-card">
+          <span class="icon">🔒</span>
+          <h3>Secure & Private</h3>
+          <p>Your medical data is safe and encrypted.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOCTORS SECTION -->
+    <section class="doctors">
+      <h2>Our Doctors</h2>
+      <div class="doctor-cards">
+        <div class="doctor-card">
+          <div class="doctor-avatar">👩‍⚕️</div>
+          <h3>Dr. Aisha Perera</h3>
+          <p>General Physician</p>
+          <a href="appointment.php" class="btn-book">Book Now</a>
+        </div>
+        <div class="doctor-card">
+          <div class="doctor-avatar">👨‍⚕️</div>
+          <h3>Dr. Rajan Kumar</h3>
+          <p>Cardiologist</p>
+          <a href="appointment.php" class="btn-book">Book Now</a>
+        </div>
+        <div class="doctor-card">
+          <div class="doctor-avatar">👩‍⚕️</div>
+          <h3>Dr. Sameera Dias</h3>
+          <p>Dermatologist</p>
+          <a href="appointment.php" class="btn-book">Book Now</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEARCH BAR -->
+    <section class="search-section">
+      <h2>Find a Doctor</h2>
+      <input
+        type="text"
+        id="searchInput"
+        placeholder="Search by name or specialization..."
+        onkeyup="searchDoctors()"
+      />
+      <div id="searchResults"></div>
+    </section>
+
+    <!-- ABOUT SECTION -->
+    <section class="about" id="about">
+  <div class="about-container">
+    <div class="about-text">
+      <h2>About MediBridge AI</h2>
+      <p>
+        MediBridge AI is a smart healthcare platform designed to make medical
+        services faster, safer, and more accessible for everyone.
+      </p>
+
+      <p>
+        Our system helps patients connect with trusted doctors, book
+        appointments online, and receive AI-powered health guidance anytime.
+      </p>
+
+      <div class="about-stats">
+        <div class="stat-box">
+          <h3>10K+</h3>
+          <p>Patients Helped</p>
+        </div>
+
+        <div class="stat-box">
+          <h3>50+</h3>
+          <p>Verified Doctors</p>
+        </div>
+
+        <div class="stat-box">
+          <h3>24/7</h3>
+          <p>AI Support</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="about-image">
+      <img src="doctor ilustration.png" alt="Healthcare Illustration" />
+    </div>
+  </div>
+</section>
+
+<!-- SERVICES SECTION -->
+<section class="services" id="services">
+  <h2>Our Services</h2>
+
+  <div class="service-cards">
+    <div class="service-card">
+      <span>🩺</span>
+      <h3>Online Consultation</h3>
+      <p>Talk with experienced doctors from anywhere.</p>
+    </div>
+
+    <div class="service-card">
+      <span>🤖</span>
+      <h3>AI Health Assistant</h3>
+      <p>Get quick symptom guidance using smart AI technology.</p>
+    </div>
+
+    <div class="service-card">
+      <span>📅</span>
+      <h3>Appointment Booking</h3>
+      <p>Schedule doctor visits easily within minutes.</p>
+    </div>
+
+    <div class="service-card">
+      <span>💊</span>
+      <h3>Prescription Support</h3>
+      <p>Access prescriptions and treatment recommendations securely.</p>
+    </div>
+  </div>
+</section>
+
+<!-- CONTACT SECTION -->
+<section class="contact" id="contact">
+  <div class="contact-container">
+    <div class="contact-info">
+      <h2>Contact Us</h2>
+
+      <p>
+        Have questions or need medical assistance? Our team is ready to help
+        you anytime.
+      </p>
+
+      <div class="contact-details">
+        <p><strong>Email:</strong> support@medibridgeai.com</p>
+        <p><strong>Phone:</strong> +94 77 123 4567</p>
+        <p><strong>Location:</strong> Colombo, Sri Lanka</p>
+      </div>
+    </div>
+
+    <form class="contact-form">
+      <input type="text" placeholder="Your Name" required />
+      <input type="email" placeholder="Your Email" required />
+      <textarea placeholder="Your Message"></textarea>
+      <button type="submit" class="btn-primary">Send Message</button>
+    </form>
+  </div>
+</section>
+
+    <!-- FOOTER -->
+    <footer class="footer">
+      <p>© 2025 MediBridge AI. All rights reserved.</p>
+      <p>Contact: nushaik04@gmail.com | +94 77 123 4567</p>
+    </footer>
+
+    <script>
+      // ===== ACTIVE NAVBAR LINK ON SCROLL =====
+
+const sections = document.querySelectorAll("section");
+const navLinks = document.querySelectorAll(".nav-links a");
+
+window.addEventListener("scroll", () => {
+  let current = "";
+
+  sections.forEach((section) => {
+    const sectionTop = section.offsetTop - 120;
+    const sectionHeight = section.clientHeight;
+
+    if (scrollY >= sectionTop) {
+      current = section.getAttribute("id");
+    }
+  });
+
+  navLinks.forEach((link) => {
+    link.classList.remove("active");
+
+    if (link.getAttribute("href").includes(current)) {
+      link.classList.add("active");
+    }
+  });
+});
+
+      // ===== HAMBURGER MENU TOGGLE =====
+function toggleMenu() {
+  const navLinks = document.querySelector(".nav-links");
+  navLinks.classList.toggle("active");
+}
+
+      // ===== DOCTOR SEARCH FUNCTION ===== 
+function searchDoctors() {
+  const input = document.getElementById("searchInput").value.toLowerCase(); 
+  const doctorCards = document.querySelectorAll(".doctor-card");
+  const searchResults = document.getElementById("searchResults");
+  searchResults.innerHTML = "";
+  doctorCards.forEach((card) => {
+    const name = card.querySelector("h3").innerText.toLowerCase();
+    const specialization = card.querySelector("p").innerText.toLowerCase();
+    if (name.includes(input) || specialization.includes(input)) {
+      const resultCard = card.cloneNode(true);
+      searchResults.appendChild(resultCard);
+    }
+  });
+}
+    </script>
+  </body>
+</html>
