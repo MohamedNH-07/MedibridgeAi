@@ -14,7 +14,7 @@ import {
   Stethoscope,
   Video,
 } from "lucide-react";
-import { prisma } from "@/lib/db";
+import { prisma, resolvePostgresUrl } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -23,22 +23,36 @@ import { ContactForm, DoctorDirectory } from "@/components/HomeInteractive";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const [user, doctors, doctorCount, appointmentCount] = await Promise.all([
-    getSessionUser(),
-    prisma.doctor.findMany({
-      where: { isActive: true },
-      orderBy: { fullname: "asc" },
-      select: {
-        id: true,
-        fullname: true,
-        specialty: true,
-        availableDays: true,
-        bio: true,
-      },
-    }),
-    prisma.doctor.count({ where: { isActive: true } }),
-    prisma.appointment.count(),
-  ]);
+  const dbConfigured = Boolean(resolvePostgresUrl());
+  let user = null;
+  let doctors: Array<{
+    id: string;
+    fullname: string;
+    specialty: string;
+    availableDays: string;
+    bio: string | null;
+  }> = [];
+  let doctorCount = 0;
+  let appointmentCount = 0;
+
+  if (dbConfigured) {
+    [user, doctors, doctorCount, appointmentCount] = await Promise.all([
+      getSessionUser(),
+      prisma.doctor.findMany({
+        where: { isActive: true },
+        orderBy: { fullname: "asc" },
+        select: {
+          id: true,
+          fullname: true,
+          specialty: true,
+          availableDays: true,
+          bio: true,
+        },
+      }),
+      prisma.doctor.count({ where: { isActive: true } }),
+      prisma.appointment.count(),
+    ]);
+  }
 
   const features = [
     {
@@ -97,6 +111,17 @@ export default async function HomePage() {
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar user={user} />
+
+      {!dbConfigured && (
+        <div
+          role="alert"
+          className="border-b border-amber-300 bg-amber-50 px-4 py-3 text-center text-sm font-medium text-amber-900"
+        >
+          PostgreSQL database not connected yet. Open{" "}
+          <strong>Vercel → Storage → Create Database → Neon Postgres</strong>{" "}
+          and connect it to this project, then redeploy.
+        </div>
+      )}
 
       <main className="flex-1">
         {/* HERO */}

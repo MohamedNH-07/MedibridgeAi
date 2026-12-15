@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { prisma, resolvePostgresUrl } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -11,13 +11,19 @@ export const metadata = {
 };
 
 export default async function AssistantPage() {
-  const [user, doctors] = await Promise.all([
-    getSessionUser(),
-    prisma.doctor.findMany({
-      where: { isActive: true },
-      select: { id: true, specialty: true },
-    }),
-  ]);
+  const dbConfigured = Boolean(resolvePostgresUrl());
+  let user = null;
+  let doctors: Array<{ id: string; specialty: string }> = [];
+
+  if (dbConfigured) {
+    [user, doctors] = await Promise.all([
+      getSessionUser(),
+      prisma.doctor.findMany({
+        where: { isActive: true },
+        select: { id: true, specialty: true },
+      }),
+    ]);
+  }
 
   const specialtyMap: Record<string, string> = {};
   for (const doc of doctors) {

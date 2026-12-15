@@ -1,10 +1,10 @@
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
-import { createClient } from "@libsql/client";
+import { Pool } from "pg";
 import { PrismaClient } from "@/generated/prisma/client";
-import { PrismaLibSql } from "@prisma/adapter-libsql";
+import { PrismaPg } from "@prisma/adapter-pg";
 
-const INIT_STATEMENTS = [
+const POSTGRES_INIT_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS "User" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "fullname" TEXT NOT NULL,
@@ -13,8 +13,8 @@ const INIT_STATEMENTS = [
     "passwordHash" TEXT NOT NULL,
     "role" TEXT NOT NULL DEFAULT 'PATIENT',
     "tokenVersion" INTEGER NOT NULL DEFAULT 0,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "User_email_key" ON "User"("email")`,
   `CREATE INDEX IF NOT EXISTS "User_role_idx" ON "User"("role")`,
@@ -30,8 +30,8 @@ const INIT_STATEMENTS = [
     "passwordHash" TEXT NOT NULL,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "tokenVersion" INTEGER NOT NULL DEFAULT 0,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "Doctor_email_key" ON "Doctor"("email")`,
   `CREATE INDEX IF NOT EXISTS "Doctor_isActive_specialty_idx" ON "Doctor"("isActive", "specialty")`,
@@ -51,8 +51,8 @@ const INIT_STATEMENTS = [
     "reason" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'PENDING_CONFIRMATION',
     "slotLockKey" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "Appointment_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "Appointment_doctorId_fkey" FOREIGN KEY ("doctorId") REFERENCES "Doctor" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
   )`,
@@ -70,7 +70,7 @@ const INIT_STATEMENTS = [
     "email" TEXT NOT NULL,
     "message" TEXT NOT NULL,
     "isRead" BOOLEAN NOT NULL DEFAULT false,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "ContactMessage_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE
   )`,
   `CREATE INDEX IF NOT EXISTS "ContactMessage_isRead_createdAt_idx" ON "ContactMessage"("isRead", "createdAt")`,
@@ -85,7 +85,7 @@ const INIT_STATEMENTS = [
     "urgency" TEXT NOT NULL DEFAULT 'ROUTINE',
     "recommendedSpecialty" TEXT,
     "engine" TEXT NOT NULL DEFAULT 'clinical-rules',
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "AssistantLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE
   )`,
   `CREATE INDEX IF NOT EXISTS "AssistantLog_userId_idx" ON "AssistantLog"("userId")`,
@@ -101,7 +101,7 @@ const INIT_STATEMENTS = [
     "targetId" TEXT,
     "ipAddress" TEXT,
     "metadata" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
   `CREATE INDEX IF NOT EXISTS "AuditLog_action_createdAt_idx" ON "AuditLog"("action", "createdAt")`,
   `CREATE INDEX IF NOT EXISTS "AuditLog_actorId_idx" ON "AuditLog"("actorId")`,
@@ -146,63 +146,95 @@ const INITIAL_DOCTORS = [
   },
 ];
 
-function resolveDatabaseUrl(): string {
-  const configured = process.env.DATABASE_URL?.trim();
-  if (configured) return configured;
-  if (process.env.VERCEL === "1") {
-    return "file:/tmp/medibridge.db";
+export function resolvePostgresUrl(): string {
+  const candidates = [
+    process.env.DATABASE_URL,
+    process.env.POSTGRES_PRISMA_URL,
+    process.env.POSTGRES_URL,
+    process.env.POSTGRES_URL_NON_POOLING,
+  ];
+  for (const raw of candidates) {
+    const val = raw?.trim();
+    if (val && /^postgres(ql)?:\/\//i.test(val)) {
+      return val;
+    }
   }
-  return "file:./prisma/dev.db";
+  return "";
 }
 
 const globalForPrisma = globalThis as unknown as {
+  pgPool?: Pool;
   prisma?: ReturnType<typeof createExtendedPrismaClient>;
   dbInitPromise?: Promise<void>;
 };
 
-async function initializeSchemaIfNeeded(url: string, authToken?: string) {
-  const libsql = createClient({ url, authToken });
-  try {
-    for (const stmt of INIT_STATEMENTS) {
-      await libsql.execute(stmt);
-    }
+function getPool(): Pool {
+  if (globalForPrisma.pgPool) {
+    return globalForPrisma.pgPool;
+  }
 
-    const existing = await libsql.execute(`SELECT COUNT(*) AS total FROM "Doctor"`);
-    const total = Number(existing.rows[0]?.total ?? 0);
-    if (total === 0) {
-      const seedPassword =
-        process.env.SEED_DOCTOR_PASSWORD?.trim() ||
-        `MB!${crypto.randomBytes(12).toString("base64url")}9`;
-      const passwordHash = await bcrypt.hash(seedPassword, 12);
-      const now = new Date().toISOString();
+  const connectionString = resolvePostgresUrl();
+  if (!connectionString) {
+    throw new Error(
+      "PostgreSQL connection URL is not configured. Connect Neon Postgres in Vercel Storage or set DATABASE_URL."
+    );
+  }
 
-      for (const doc of INITIAL_DOCTORS) {
-        await libsql.execute({
-          sql: `INSERT OR IGNORE INTO "Doctor" ("id","fullname","email","phone","specialty","availableDays","bio","passwordHash","isActive","tokenVersion","createdAt","updatedAt")
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
-          args: [
-            doc.id,
-            doc.fullname,
-            doc.email,
-            doc.phone,
-            doc.specialty,
-            doc.availableDays,
-            doc.bio,
-            passwordHash,
-            now,
-            now,
-          ],
-        });
-      }
+  const isLocal =
+    connectionString.includes("localhost") ||
+    connectionString.includes("127.0.0.1");
+
+  const pool = new Pool({
+    connectionString,
+    max: 5,
+    idleTimeoutMillis: 15_000,
+    connectionTimeoutMillis: 10_000,
+    ssl: isLocal ? undefined : { rejectUnauthorized: false },
+  });
+
+  globalForPrisma.pgPool = pool;
+  return pool;
+}
+
+async function initializePostgresSchema(pool: Pool): Promise<void> {
+  for (const stmt of POSTGRES_INIT_STATEMENTS) {
+    await pool.query(stmt);
+  }
+
+  const { rows } = await pool.query<{ total: string }>(
+    `SELECT COUNT(*)::text AS total FROM "Doctor"`
+  );
+  const total = Number(rows[0]?.total ?? 0);
+
+  if (total === 0) {
+    const seedPassword =
+      process.env.SEED_DOCTOR_PASSWORD?.trim() ||
+      `MB!${crypto.randomBytes(12).toString("base64url")}9`;
+    const passwordHash = await bcrypt.hash(seedPassword, 12);
+
+    for (const doc of INITIAL_DOCTORS) {
+      await pool.query(
+        `INSERT INTO "Doctor" ("id","fullname","email","phone","specialty","availableDays","bio","passwordHash","isActive","tokenVersion","createdAt","updatedAt")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true,0,NOW(),NOW())
+         ON CONFLICT ("email") DO NOTHING`,
+        [
+          doc.id,
+          doc.fullname,
+          doc.email,
+          doc.phone,
+          doc.specialty,
+          doc.availableDays,
+          doc.bio,
+          passwordHash,
+        ]
+      );
     }
-  } finally {
-    libsql.close();
   }
 }
 
-function ensureDatabaseReady(url: string, authToken?: string): Promise<void> {
+function ensureDatabaseReady(pool: Pool): Promise<void> {
   if (!globalForPrisma.dbInitPromise) {
-    globalForPrisma.dbInitPromise = initializeSchemaIfNeeded(url, authToken).catch(
+    globalForPrisma.dbInitPromise = initializePostgresSchema(pool).catch(
       (err) => {
         globalForPrisma.dbInitPromise = undefined;
         throw err;
@@ -213,9 +245,8 @@ function ensureDatabaseReady(url: string, authToken?: string): Promise<void> {
 }
 
 function createExtendedPrismaClient() {
-  const url = resolveDatabaseUrl();
-  const authToken = process.env.DATABASE_AUTH_TOKEN?.trim() || undefined;
-  const adapter = new PrismaLibSql({ url, authToken });
+  const pool = getPool();
+  const adapter = new PrismaPg(pool);
 
   const base = new PrismaClient({
     adapter,
@@ -226,7 +257,7 @@ function createExtendedPrismaClient() {
     query: {
       $allModels: {
         async $allOperations({ args, query }) {
-          await ensureDatabaseReady(url, authToken);
+          await ensureDatabaseReady(pool);
           return query(args);
         },
       },
@@ -234,8 +265,21 @@ function createExtendedPrismaClient() {
   });
 }
 
-export const prisma = globalForPrisma.prisma ?? createExtendedPrismaClient();
-
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
+function getPrismaClient() {
+  if (!globalForPrisma.prisma) {
+    globalForPrisma.prisma = createExtendedPrismaClient();
+  }
+  return globalForPrisma.prisma;
 }
+
+// Lazy proxy so importing `prisma` during Next.js build never opens a connection until a query runs
+export const prisma = new Proxy(
+  {} as ReturnType<typeof createExtendedPrismaClient>,
+  {
+    get(_target, prop, receiver) {
+      const client = getPrismaClient();
+      const value = Reflect.get(client, prop, receiver);
+      return typeof value === "function" ? value.bind(client) : value;
+    },
+  }
+);
