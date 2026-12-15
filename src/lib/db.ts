@@ -147,18 +147,36 @@ const INITIAL_DOCTORS = [
 ];
 
 export function resolvePostgresUrl(): string {
-  const candidates = [
-    process.env.DATABASE_URL,
-    process.env.POSTGRES_PRISMA_URL,
-    process.env.POSTGRES_URL,
-    process.env.POSTGRES_URL_NON_POOLING,
+  const priorityKeys = [
+    "DATABASE_URL",
+    "POSTGRES_PRISMA_URL",
+    "POSTGRES_URL",
+    "POSTGRES_URL_NON_POOLING",
+    "DATABASE_URL_UNPOOLED",
   ];
-  for (const raw of candidates) {
-    const val = raw?.trim();
+
+  for (const key of priorityKeys) {
+    const val = process.env[key]?.trim();
     if (val && /^postgres(ql)?:\/\//i.test(val)) {
       return val;
     }
   }
+
+  // Also support Vercel Marketplace integrations configured with a custom prefix
+  // (e.g. STORAGE_DATABASE_URL, NEON_POSTGRES_URL, MEDIBRIDGE_DATABASE_URL)
+  for (const [key, raw] of Object.entries(process.env)) {
+    if (
+      /(?:^|_)(?:DATABASE_URL|POSTGRES_URL|POSTGRES_PRISMA_URL|POSTGRES_URL_NON_POOLING|DATABASE_URL_UNPOOLED)$/i.test(
+        key
+      )
+    ) {
+      const val = raw?.trim();
+      if (val && /^postgres(ql)?:\/\//i.test(val)) {
+        return val;
+      }
+    }
+  }
+
   return "";
 }
 
