@@ -8,6 +8,7 @@ import {
   Download,
   KeyRound,
   LayoutDashboard,
+  Link2,
   Mail,
   Plus,
   Search,
@@ -15,6 +16,11 @@ import {
   Stethoscope,
   Users,
 } from "lucide-react";
+import {
+  AdminEChannellingPanel,
+  type AdminChannelMapping,
+  type AdminChannelProvider,
+} from "@/components/AdminEChannellingPanel";
 import {
   APPOINTMENT_STATUSES,
   APPOINTMENT_STATUS_LABELS,
@@ -27,6 +33,7 @@ import { AppointmentStatusBadge, UrgencyBadge } from "@/components/StatusBadge";
 type TabId =
   | "overview"
   | "appointments"
+  | "echannelling"
   | "doctors"
   | "users"
   | "messages"
@@ -48,6 +55,11 @@ export interface AdminConsoleData {
     visitType: string;
     reason: string;
     status: string;
+    channelSource: string;
+    channelProviderName: string | null;
+    hospitalBranch: string | null;
+    externalChannelRef: string | null;
+    channelSyncStatus: string;
     createdAt: string;
     doctor: { fullname: string; specialty: string };
   }>;
@@ -99,6 +111,8 @@ export interface AdminConsoleData {
     ipAddress: string | null;
     createdAt: string;
   }>;
+  channelProviders: AdminChannelProvider[];
+  channelMappings: AdminChannelMapping[];
 }
 
 export function AdminConsoleClient({ data }: { data: AdminConsoleData }) {
@@ -124,6 +138,38 @@ export function AdminConsoleClient({ data }: { data: AdminConsoleData }) {
   const [resetPasswords, setResetPasswords] = useState<Record<string, string>>(
     {}
   );
+  const [channelRefDrafts, setChannelRefDrafts] = useState<
+    Record<string, string>
+  >({});
+
+  async function saveChannelRef(id: string) {
+    const refVal = (channelRefDrafts[id] ?? "").trim();
+    setNotice(null);
+    const res = await fetch(
+      `/api/admin/appointments/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          externalChannelRef: refVal,
+          channelSyncStatus: refVal ? "SYNCED" : "LOCAL_ONLY",
+        }),
+      }
+    );
+    const body = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      setNotice({
+        type: "error",
+        text: body.error ?? "Failed to save eChannelling reference.",
+      });
+      return;
+    }
+    setNotice({
+      type: "success",
+      text: "eChannelling reference synced to appointment.",
+    });
+    router.refresh();
+  }
 
   const unreadCount = data.messages.filter((m) => !m.isRead).length;
   const pendingCount = data.appointments.filter(
@@ -313,6 +359,12 @@ export function AdminConsoleClient({ data }: { data: AdminConsoleData }) {
   const navItems: Array<{ id: TabId; label: string; icon: typeof LayoutDashboard; badge?: number }> = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "appointments", label: "Appointments", icon: Calendar, badge: pendingCount },
+    {
+      id: "echannelling",
+      label: "eChannelling SL",
+      icon: Link2,
+      badge: data.channelProviders.filter((p) => p.isEnabled).length,
+    },
     { id: "doctors", label: "Doctors", icon: Stethoscope },
     { id: "users", label: "Users", icon: Users },
     { id: "messages", label: "Messages", icon: Mail, badge: unreadCount },
@@ -522,6 +574,7 @@ export function AdminConsoleClient({ data }: { data: AdminConsoleData }) {
                       <th className="px-4 py-3">Booking</th>
                       <th className="px-4 py-3">Patient</th>
                       <th className="px-4 py-3">Doctor</th>
+                      <th className="px-4 py-3">Channel &amp; Ref</th>
                       <th className="px-4 py-3">Schedule</th>
                       <th className="px-4 py-3">Status</th>
                     </tr>
@@ -551,6 +604,47 @@ export function AdminConsoleClient({ data }: { data: AdminConsoleData }) {
                           <p className="text-xs text-teal-700">
                             {apt.doctor.specialty}
                           </p>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span
+                            className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              apt.channelSource === "DIRECT"
+                                ? "bg-slate-100 text-slate-600"
+                                : "bg-teal-50 text-teal-800"
+                            }`}
+                          >
+                            {apt.channelProviderName ?? apt.channelSource}
+                          </span>
+                          {apt.hospitalBranch && (
+                            <p className="mt-0.5 text-[11px] text-slate-500">
+                              {apt.hospitalBranch}
+                            </p>
+                          )}
+                          <div className="mt-1.5 flex items-center gap-1">
+                            <input
+                              type="text"
+                              placeholder="ECH Ref #"
+                              value={
+                                channelRefDrafts[apt.id] ??
+                                apt.externalChannelRef ??
+                                ""
+                              }
+                              onChange={(e) =>
+                                setChannelRefDrafts((p) => ({
+                                  ...p,
+                                  [apt.id]: e.target.value,
+                                }))
+                              }
+                              className="w-24 rounded border border-slate-300 px-1.5 py-1 font-mono text-[11px]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => void saveChannelRef(apt.id)}
+                              className="rounded bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700"
+                            >
+                              Sync
+                            </button>
+                          </div>
                         </td>
                         <td className="px-4 py-3.5">
                           <p className="font-medium text-slate-900">
@@ -588,7 +682,7 @@ export function AdminConsoleClient({ data }: { data: AdminConsoleData }) {
                     {filteredAppointments.length === 0 && (
                       <tr>
                         <td
-                          colSpan={5}
+                          colSpan={6}
                           className="px-4 py-8 text-center text-slate-500"
                         >
                           No matching appointments.
@@ -600,6 +694,20 @@ export function AdminConsoleClient({ data }: { data: AdminConsoleData }) {
               </div>
             </div>
           </div>
+        )}
+
+        {/* ECHANNELLING SL */}
+        {tab === "echannelling" && (
+          <AdminEChannellingPanel
+            providers={data.channelProviders}
+            mappings={data.channelMappings}
+            doctors={data.doctors.map((d) => ({
+              id: d.id,
+              fullname: d.fullname,
+              specialty: d.specialty,
+            }))}
+            onNotice={(n) => setNotice(n)}
+          />
         )}
 
         {/* DOCTORS */}

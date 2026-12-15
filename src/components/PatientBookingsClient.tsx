@@ -24,6 +24,10 @@ export interface PatientAppointmentItem {
   visitType: string;
   reason: string;
   status: string;
+  channelSource?: string;
+  hospitalBranch?: string | null;
+  externalChannelRef?: string | null;
+  channelProvider?: { name: string } | null;
   doctor: {
     fullname: string;
     specialty: string;
@@ -221,6 +225,18 @@ export function PatientBookingsClient({
                   <span>
                     <strong className="text-slate-700">NIC:</strong> {apt.nic}
                   </span>
+                  {apt.channelProvider?.name && (
+                    <span>
+                      <strong className="text-teal-700">Channel:</strong>{" "}
+                      {apt.channelProvider.name}
+                      {apt.hospitalBranch ? ` (${apt.hospitalBranch})` : ""}
+                    </span>
+                  )}
+                  {apt.externalChannelRef && (
+                    <span className="font-mono text-teal-800">
+                      Ref: {apt.externalChannelRef}
+                    </span>
+                  )}
                 </div>
               </div>
 

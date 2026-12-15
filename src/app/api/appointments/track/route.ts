@@ -62,12 +62,22 @@ export async function POST(request: Request) {
         appointmentTime: true,
         visitType: true,
         status: true,
+        channelSource: true,
+        hospitalBranch: true,
+        externalChannelRef: true,
+        channelSyncStatus: true,
         createdAt: true,
         doctor: {
           select: {
             fullname: true,
             specialty: true,
             availableDays: true,
+          },
+        },
+        channelProvider: {
+          select: {
+            name: true,
+            portalUrl: true,
           },
         },
       },

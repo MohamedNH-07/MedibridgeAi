@@ -22,6 +22,10 @@ interface TrackedAppointment {
   appointmentTime: string;
   visitType: string;
   status: string;
+  channelSource?: string;
+  hospitalBranch?: string | null;
+  externalChannelRef?: string | null;
+  channelProvider?: { name: string; portalUrl: string } | null;
   doctor: {
     fullname: string;
     specialty: string;
@@ -240,6 +244,22 @@ export function TrackBookingClient({
                 </p>
               </div>
             </div>
+
+            {(result.channelProvider || result.hospitalBranch || result.externalChannelRef) && (
+              <div className="mt-4 rounded-2xl border border-teal-100 bg-teal-50/50 p-4 text-xs text-slate-700">
+                <p className="font-bold text-teal-900">
+                  Channel: {result.channelProvider?.name ?? result.channelSource}
+                </p>
+                {result.hospitalBranch && (
+                  <p className="mt-0.5">Hospital: {result.hospitalBranch}</p>
+                )}
+                {result.externalChannelRef && (
+                  <p className="mt-0.5 font-mono font-bold text-teal-800">
+                    eChannelling Reference: {result.externalChannelRef}
+                  </p>
+                )}
+              </div>
+            )}
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5 text-sm">
               <span className="text-slate-600">

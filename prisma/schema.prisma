@@ -25,48 +25,100 @@ model User {
 }
 
 model Doctor {
-  id            String        @id @default(cuid())
-  fullname      String
-  email         String        @unique
-  phone         String
-  specialty     String
-  availableDays String
-  bio           String?
-  passwordHash  String
-  isActive      Boolean       @default(true)
-  tokenVersion  Int           @default(0)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  appointments  Appointment[]
+  id              String                 @id @default(cuid())
+  fullname        String
+  email           String                 @unique
+  phone           String
+  specialty       String
+  availableDays   String
+  bio             String?
+  passwordHash    String
+  isActive        Boolean                @default(true)
+  tokenVersion    Int                    @default(0)
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+  appointments    Appointment[]
+  channelMappings DoctorChannelMapping[]
 
   @@index([isActive, specialty])
 }
 
-model Appointment {
-  id              String   @id @default(cuid())
-  bookingCode     String   @unique
-  userId          String
-  doctorId        String
-  patientName     String
-  email           String
-  phone           String
-  nic             String
-  appointmentDate String   // YYYY-MM-DD
-  appointmentTime String   // HH:MM
-  visitType       String   // CLINIC_VISIT | ONLINE_CONSULTATION | FOLLOW_UP
-  reason          String
-  status          String   @default("PENDING_CONFIRMATION") // PENDING_CONFIRMATION | CONFIRMED | COMPLETED | CANCELLED
-  slotLockKey     String?  @unique // "<doctorId>:<YYYY-MM-DD>:<HH:MM>" while active; null when cancelled
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+model ChannelProvider {
+  id                String                 @id @default(cuid())
+  name              String
+  providerCode      String                 @unique // e.g. echannelling, doc990
+  hospitalName      String
+  hospitalCode      String
+  portalUrl         String
+  apiEndpoint       String?
+  apiKeyEncrypted   String?
+  apiKeyHint        String?
+  syncMode          String                 @default("HYBRID") // PORTAL_LINK | PARTNER_API | HYBRID
+  channellingFeeLkr Int                    @default(450)
+  isEnabled         Boolean                @default(true)
+  lastSyncedAt      DateTime?
+  lastSyncStatus    String?                @default("READY") // READY | CONNECTED | SYNC_ERROR
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  doctorMappings    DoctorChannelMapping[]
+  appointments      Appointment[]
 
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  @@index([isEnabled])
+}
+
+model DoctorChannelMapping {
+  id                 String          @id @default(cuid())
+  doctorId           String
+  providerId         String
+  externalDoctorCode String
+  hospitalBranch     String
+  consultationFeeLkr Int             @default(3500)
+  sessionSchedule    String
+  externalBookingUrl String?
+  isActive           Boolean         @default(true)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  doctor   Doctor          @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  provider ChannelProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, providerId, hospitalBranch])
+  @@index([doctorId, isActive])
+  @@index([providerId, isActive])
+}
+
+model Appointment {
+  id                 String   @id @default(cuid())
+  bookingCode        String   @unique
+  userId             String
+  doctorId           String
+  patientName        String
+  email              String
+  phone              String
+  nic                String
+  appointmentDate    String   // YYYY-MM-DD
+  appointmentTime    String   // HH:MM
+  visitType          String   // CLINIC_VISIT | ONLINE_CONSULTATION | FOLLOW_UP
+  reason             String
+  status             String   @default("PENDING_CONFIRMATION") // PENDING_CONFIRMATION | CONFIRMED | COMPLETED | CANCELLED
+  slotLockKey        String?  @unique // "<doctorId>:<YYYY-MM-DD>:<HH:MM>" while active; null when cancelled
+  channelSource      String   @default("DIRECT") // DIRECT | ECHANNELLING | DOC990 | PARTNER
+  channelProviderId  String?
+  hospitalBranch     String?
+  externalChannelRef String?
+  channelSyncStatus  String   @default("LOCAL_ONLY") // LOCAL_ONLY | PENDING_SYNC | SYNCED | SYNC_FAILED
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  doctor          Doctor           @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  channelProvider ChannelProvider? @relation(fields: [channelProviderId], references: [id], onDelete: SetNull)
 
   @@index([userId, appointmentDate])
   @@index([doctorId, appointmentDate])
   @@index([nic])
   @@index([status])
+  @@index([channelProviderId])
 }
 
 model ContactMessage {

@@ -39,6 +39,13 @@ export default async function HomePage() {
     specialty: string;
     availableDays: string;
     bio: string | null;
+    channelMappings: Array<{
+      id: string;
+      hospitalBranch: string;
+      consultationFeeLkr: number;
+      externalDoctorCode: string;
+      provider: { name: string; channellingFeeLkr: number };
+    }>;
   }> = [];
   let doctorCount = 0;
   let appointmentCount = 0;
@@ -55,6 +62,18 @@ export default async function HomePage() {
           specialty: true,
           availableDays: true,
           bio: true,
+          channelMappings: {
+            where: { isActive: true, provider: { isEnabled: true } },
+            select: {
+              id: true,
+              hospitalBranch: true,
+              consultationFeeLkr: true,
+              externalDoctorCode: true,
+              provider: {
+                select: { name: true, channellingFeeLkr: true },
+              },
+            },
+          },
         },
       }),
       prisma.doctor.count({ where: { isActive: true } }),

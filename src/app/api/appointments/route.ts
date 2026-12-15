@@ -28,6 +28,14 @@ export async function GET() {
             availableDays: true,
           },
         },
+        channelProvider: {
+          select: {
+            id: true,
+            name: true,
+            providerCode: true,
+            portalUrl: true,
+          },
+        },
       },
     });
 
@@ -48,7 +56,10 @@ export async function POST(request: Request) {
 
   const session = await getSessionUser();
   if (!session || (session.role !== "PATIENT" && session.role !== "ADMIN")) {
-    return jsonError("Please sign in as a patient to book an appointment.", 401);
+    return jsonError(
+      "Please sign in as a patient to book an appointment.",
+      401
+    );
   }
 
   let body: unknown;
@@ -76,9 +87,51 @@ export async function POST(request: Request) {
       return jsonError("Selected doctor is not currently available.", 404);
     }
 
+    let channelSource = "DIRECT";
+    let channelProviderId: string | null = null;
+    let hospitalBranch: string | null = null;
+    let channelSyncStatus = "LOCAL_ONLY";
+    const externalChannelRef = data.externalChannelRef?.trim() || null;
+
+    if (data.channelMappingId) {
+      const mapping = await prisma.doctorChannelMapping.findFirst({
+        where: {
+          id: data.channelMappingId,
+          doctorId: doctor.id,
+          isActive: true,
+          provider: { isEnabled: true },
+        },
+        include: {
+          provider: {
+            select: {
+              id: true,
+              providerCode: true,
+              name: true,
+            },
+          },
+        },
+      });
+
+      if (!mapping) {
+        return jsonError(
+          "Selected eChannelling hospital channel is no longer available for this doctor.",
+          400
+        );
+      }
+
+      channelProviderId = mapping.provider.id;
+      hospitalBranch = mapping.hospitalBranch;
+      channelSource =
+        mapping.provider.providerCode === "echannelling"
+          ? "ECHANNELLING"
+          : mapping.provider.providerCode === "doc990"
+            ? "DOC990"
+            : "PARTNER";
+      channelSyncStatus = externalChannelRef ? "SYNCED" : "PENDING_SYNC";
+    }
+
     const slotLockKey = `${doctor.id}:${data.appointmentDate}:${data.appointmentTime}`;
 
-    // Atomic slot reservation enforced by unique constraint on slotLockKey
     const created = await prisma.appointment.create({
       data: {
         bookingCode: generateBookingCode(),
@@ -94,6 +147,11 @@ export async function POST(request: Request) {
         reason: data.reason,
         status: "PENDING_CONFIRMATION",
         slotLockKey,
+        channelSource,
+        channelProviderId,
+        hospitalBranch,
+        externalChannelRef,
+        channelSyncStatus,
       },
       include: {
         doctor: {
@@ -103,6 +161,9 @@ export async function POST(request: Request) {
             specialty: true,
             availableDays: true,
           },
+        },
+        channelProvider: {
+          select: { id: true, name: true, providerCode: true, portalUrl: true },
         },
       },
     });
@@ -118,6 +179,8 @@ export async function POST(request: Request) {
       metadata: {
         bookingCode: created.bookingCode,
         doctorId: doctor.id,
+        channelSource,
+        hospitalBranch,
         date: data.appointmentDate,
         time: data.appointmentTime,
       },
@@ -136,6 +199,9 @@ export async function POST(request: Request) {
       );
     }
     console.error("[POST /api/appointments]", err);
-    return jsonError("Appointment could not be saved. Please try again.", 500);
+    return jsonError(
+      "Appointment could not be saved. Please try again.",
+      500
+    );
   }
 }

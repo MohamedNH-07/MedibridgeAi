@@ -45,6 +45,12 @@ export default async function DashboardPage({
         visitType: true,
         reason: true,
         status: true,
+        channelSource: true,
+        hospitalBranch: true,
+        externalChannelRef: true,
+        channelProvider: {
+          select: { name: true },
+        },
         doctor: {
           select: {
             fullname: true,

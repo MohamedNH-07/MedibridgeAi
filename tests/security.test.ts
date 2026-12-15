@@ -9,6 +9,12 @@ import { verifyOrigin, generateBookingCode } from "@/lib/security";
 import { checkRateLimit, resetRateLimitStore } from "@/lib/rate-limit";
 import { evaluateClinicalRules } from "@/lib/triage";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import {
+  decryptSecret,
+  encryptSecret,
+  maskSecretHint,
+  validateSafeExternalHttpsUrl,
+} from "@/lib/crypto";
 
 describe("Input & Identity Validation", () => {
   it("accepts valid 9-digit V/X and 12-digit Sri Lankan NIC formats", () => {
@@ -134,5 +140,37 @@ describe("Cryptography & Booking Codes", () => {
   it("generates properly formatted booking codes", () => {
     const code = generateBookingCode();
     expect(code).toMatch(/^MB-\d{6}-\d{4}$/);
+  });
+
+  it("encrypts and decrypts eChannelling partner API keys with AES-256-GCM", () => {
+    process.env.SESSION_SECRET =
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const encrypted = encryptSecret("ech_live_partner_secret_9842");
+    expect(encrypted.startsWith("v1:")).toBe(true);
+    expect(encrypted).not.toContain("ech_live_partner_secret_9842");
+    expect(decryptSecret(encrypted)).toBe("ech_live_partner_secret_9842");
+    expect(maskSecretHint("ech_live_partner_secret_9842")).toBe("••••9842");
+  });
+
+  it("enforces HTTPS and blocks SSRF private/loopback URLs for eChannelling", () => {
+    expect(
+      validateSafeExternalHttpsUrl("https://www.echannelling.com").valid
+    ).toBe(true);
+    expect(
+      validateSafeExternalHttpsUrl("https://www.doc990.lk").valid
+    ).toBe(true);
+    expect(
+      validateSafeExternalHttpsUrl("http://www.echannelling.com").valid
+    ).toBe(false);
+    expect(
+      validateSafeExternalHttpsUrl("https://localhost:3000/hook").valid
+    ).toBe(false);
+    expect(
+      validateSafeExternalHttpsUrl("https://169.254.169.254/latest/meta-data")
+        .valid
+    ).toBe(false);
+    expect(
+      validateSafeExternalHttpsUrl("https://192.168.1.10/api").valid
+    ).toBe(false);
   });
 });

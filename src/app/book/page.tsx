@@ -31,6 +31,24 @@ export default async function BookPage({
         fullname: true,
         specialty: true,
         availableDays: true,
+        channelMappings: {
+          where: { isActive: true, provider: { isEnabled: true } },
+          select: {
+            id: true,
+            externalDoctorCode: true,
+            hospitalBranch: true,
+            consultationFeeLkr: true,
+            sessionSchedule: true,
+            externalBookingUrl: true,
+            provider: {
+              select: {
+                name: true,
+                portalUrl: true,
+                channellingFeeLkr: true,
+              },
+            },
+          },
+        },
       },
     }),
   ]);

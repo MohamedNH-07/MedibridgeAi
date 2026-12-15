@@ -12,6 +12,29 @@ export async function GET() {
         specialty: true,
         availableDays: true,
         bio: true,
+        channelMappings: {
+          where: {
+            isActive: true,
+            provider: { isEnabled: true },
+          },
+          select: {
+            id: true,
+            externalDoctorCode: true,
+            hospitalBranch: true,
+            consultationFeeLkr: true,
+            sessionSchedule: true,
+            externalBookingUrl: true,
+            provider: {
+              select: {
+                id: true,
+                name: true,
+                providerCode: true,
+                portalUrl: true,
+                channellingFeeLkr: true,
+              },
+            },
+          },
+        },
       },
     });
     return jsonOk({ doctors });

@@ -37,7 +37,6 @@ export async function PATCH(
   }
 
   const { id } = await context.params;
-  const newStatus = parsed.data.status;
 
   try {
     const existing = await prisma.appointment.findUnique({
@@ -49,6 +48,8 @@ export async function PATCH(
         appointmentDate: true,
         appointmentTime: true,
         status: true,
+        externalChannelRef: true,
+        channelSyncStatus: true,
       },
     });
 
@@ -56,25 +57,51 @@ export async function PATCH(
       return jsonError("Appointment not found.", 404);
     }
 
+    const newStatus = parsed.data.status ?? existing.status;
     const slotLockKey =
       newStatus === "CANCELLED"
         ? null
         : `${existing.doctorId}:${existing.appointmentDate}:${existing.appointmentTime}`;
 
+    const updateData: {
+      status: string;
+      slotLockKey: string | null;
+      externalChannelRef?: string | null;
+      channelSyncStatus?: string;
+    } = {
+      status: newStatus,
+      slotLockKey,
+    };
+
+    if (parsed.data.externalChannelRef !== undefined) {
+      const cleaned = parsed.data.externalChannelRef.trim();
+      updateData.externalChannelRef = cleaned || null;
+      if (cleaned && parsed.data.channelSyncStatus === undefined) {
+        updateData.channelSyncStatus = "SYNCED";
+      }
+    }
+
+    if (parsed.data.channelSyncStatus !== undefined) {
+      updateData.channelSyncStatus = parsed.data.channelSyncStatus;
+    }
+
     const updated = await prisma.appointment.update({
       where: { id: existing.id },
-      data: {
-        status: newStatus,
-        slotLockKey,
+      data: updateData,
+      select: {
+        id: true,
+        bookingCode: true,
+        status: true,
+        externalChannelRef: true,
+        channelSyncStatus: true,
       },
-      select: { id: true, bookingCode: true, status: true },
     });
 
     await recordAuditLog({
       actorId: session.id,
       actorRole: "ADMIN",
       actorEmail: session.email,
-      action: "ADMIN_UPDATED_APPOINTMENT_STATUS",
+      action: "ADMIN_UPDATED_APPOINTMENT",
       targetType: "Appointment",
       targetId: updated.id,
       ipAddress: getClientIp(request),
@@ -82,6 +109,8 @@ export async function PATCH(
         bookingCode: updated.bookingCode,
         from: existing.status,
         to: newStatus,
+        externalChannelRef: updated.externalChannelRef,
+        channelSyncStatus: updated.channelSyncStatus,
       },
     });
 
@@ -98,6 +127,6 @@ export async function PATCH(
       );
     }
     console.error("[PATCH /api/admin/appointments/[id]]", err);
-    return jsonError("Could not update appointment status.", 500);
+    return jsonError("Could not update appointment.", 500);
   }
 }

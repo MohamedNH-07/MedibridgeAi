@@ -6,17 +6,34 @@ import {
   Building2,
   CalendarCheck,
   Clock,
+  ExternalLink,
+  Link2,
   RefreshCw,
   ShieldAlert,
   Video,
 } from "lucide-react";
 import { VISIT_TYPES, VISIT_TYPE_LABELS } from "@/lib/validation";
 
+interface DoctorChannelOption {
+  id: string;
+  externalDoctorCode: string;
+  hospitalBranch: string;
+  consultationFeeLkr: number;
+  sessionSchedule: string;
+  externalBookingUrl: string | null;
+  provider: {
+    name: string;
+    portalUrl: string;
+    channellingFeeLkr: number;
+  };
+}
+
 interface DoctorOption {
   id: string;
   fullname: string;
   specialty: string;
   availableDays: string;
+  channelMappings?: DoctorChannelOption[];
 }
 
 interface SlotItem {
@@ -64,6 +81,8 @@ export function BookingFormClient({
   const [appointmentTime, setAppointmentTime] = useState("");
   const [visitType, setVisitType] = useState<string>("CLINIC_VISIT");
   const [reason, setReason] = useState(defaultReason);
+  const [channelMappingId, setChannelMappingId] = useState<string>("");
+  const [externalChannelRef, setExternalChannelRef] = useState<string>("");
 
   const [slots, setSlots] = useState<SlotItem[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
@@ -71,6 +90,8 @@ export function BookingFormClient({
   const [submitting, setSubmitting] = useState(false);
 
   const selectedDoctor = doctors.find((d) => d.id === doctorId);
+  const doctorChannels = selectedDoctor?.channelMappings ?? [];
+  const selectedChannel = doctorChannels.find((c) => c.id === channelMappingId);
 
   // Fetch live occupied/available slots whenever doctor or date changes
   useEffect(() => {
@@ -130,6 +151,8 @@ export function BookingFormClient({
           appointmentTime,
           visitType,
           reason,
+          channelMappingId: channelMappingId || undefined,
+          externalChannelRef: externalChannelRef.trim() || undefined,
         }),
       });
 
@@ -253,7 +276,10 @@ export function BookingFormClient({
                 id="book-doctor"
                 required
                 value={doctorId}
-                onChange={(e) => setDoctorId(e.target.value)}
+                onChange={(e) => {
+                  setDoctorId(e.target.value);
+                  setChannelMappingId("");
+                }}
                 className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
               >
                 {doctors.map((doc) => (
@@ -347,6 +373,102 @@ export function BookingFormClient({
               </div>
             )}
           </div>
+
+          {/* Sri Lanka eChannelling / Hospital Channel Selector */}
+          {doctorChannels.length > 0 && (
+            <div className="rounded-2xl border border-teal-200/80 bg-teal-50/40 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-teal-900 uppercase">
+                  <Link2 className="h-3.5 w-3.5 text-teal-600" />
+                  Booking Channel (Direct or Sri Lanka eChannelling)
+                </span>
+                {selectedChannel && (
+                  <a
+                    href={
+                      selectedChannel.externalBookingUrl ||
+                      selectedChannel.provider.portalUrl
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:underline"
+                  >
+                    Open {selectedChannel.provider.name}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
+
+              <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setChannelMappingId("")}
+                  className={`rounded-xl border p-3 text-left transition ${
+                    channelMappingId === ""
+                      ? "border-teal-600 bg-white ring-2 ring-teal-600/20"
+                      : "border-slate-200 bg-white/80 hover:border-slate-300"
+                  }`}
+                >
+                  <p className="text-xs font-bold text-slate-900">
+                    MediBridge Direct Clinic
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    No extra channelling surcharge
+                  </p>
+                </button>
+
+                {doctorChannels.map((ch) => {
+                  const active = channelMappingId === ch.id;
+                  const totalLkr =
+                    ch.consultationFeeLkr + ch.provider.channellingFeeLkr;
+                  return (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => setChannelMappingId(ch.id)}
+                      className={`rounded-xl border p-3 text-left transition ${
+                        active
+                          ? "border-teal-600 bg-white ring-2 ring-teal-600/20"
+                          : "border-slate-200 bg-white/80 hover:border-teal-300"
+                      }`}
+                    >
+                      <p className="text-xs font-bold text-teal-900">
+                        {ch.provider.name}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-slate-600">
+                        {ch.hospitalBranch}
+                      </p>
+                      <p className="mt-1 font-mono text-[11px] font-bold text-slate-800">
+                        Total: LKR {totalLkr.toLocaleString()}{" "}
+                        <span className="font-sans font-normal text-slate-500">
+                          ({ch.externalDoctorCode})
+                        </span>
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedChannel && (
+                <div className="mt-3">
+                  <label
+                    htmlFor="book-ech-ref"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Existing eChannelling / Doc990 Reference # (Optional)
+                  </label>
+                  <input
+                    id="book-ech-ref"
+                    type="text"
+                    maxLength={64}
+                    value={externalChannelRef}
+                    onChange={(e) => setExternalChannelRef(e.target.value)}
+                    placeholder="e.g. ECH-992841 (leave blank if new)"
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs uppercase focus:border-teal-600 focus:outline-none"
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Visit Type Selector Cards */}
           <div>

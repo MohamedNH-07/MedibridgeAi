@@ -123,6 +123,19 @@ export const adminSetupSchema = z
     path: ["confirmPassword"],
   });
 
+export const CHANNEL_SYNC_MODES = [
+  "PORTAL_LINK",
+  "PARTNER_API",
+  "HYBRID",
+] as const;
+
+export const CHANNEL_SYNC_STATUSES = [
+  "LOCAL_ONLY",
+  "PENDING_SYNC",
+  "SYNCED",
+  "SYNC_FAILED",
+] as const;
+
 export const createAppointmentSchema = z.object({
   doctorId: z.string().trim().min(1, "Select a doctor."),
   patientName: z
@@ -160,12 +173,82 @@ export const createAppointmentSchema = z.object({
     .trim()
     .min(5, "Briefly describe the reason for visit (at least 5 characters).")
     .max(1000, "Reason for visit is too long."),
+  channelMappingId: z.string().trim().max(100).optional(),
+  externalChannelRef: z
+    .string()
+    .trim()
+    .max(64, "eChannelling reference is too long.")
+    .regex(
+      /^[A-Za-z0-9/_-]*$/,
+      "Reference may only contain letters, numbers, dashes, or slashes."
+    )
+    .optional(),
 });
 
 export const updateAppointmentStatusSchema = z.object({
-  status: z.enum(APPOINTMENT_STATUSES, {
-    message: "Choose a valid appointment status.",
-  }),
+  status: z
+    .enum(APPOINTMENT_STATUSES, {
+      message: "Choose a valid appointment status.",
+    })
+    .optional(),
+  externalChannelRef: z
+    .string()
+    .trim()
+    .max(64)
+    .regex(/^[A-Za-z0-9/_-]*$/, "Invalid eChannelling reference format.")
+    .optional(),
+  channelSyncStatus: z.enum(CHANNEL_SYNC_STATUSES).optional(),
+});
+
+export const createChannelProviderSchema = z.object({
+  name: z.string().trim().min(2, "Provider name is required.").max(120),
+  providerCode: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(2, "Provider code is required.")
+    .max(40)
+    .regex(
+      /^[a-z0-9-]+$/,
+      "Provider code may only contain lowercase letters, numbers, and hyphens."
+    ),
+  hospitalName: z.string().trim().min(2, "Hospital name is required.").max(140),
+  hospitalCode: z.string().trim().min(2, "Hospital code is required.").max(60),
+  portalUrl: z.string().trim().min(8, "Valid HTTPS portal URL is required.").max(300),
+  apiEndpoint: z.string().trim().max(300).optional(),
+  apiKey: z.string().trim().max(256).optional(),
+  syncMode: z.enum(CHANNEL_SYNC_MODES).default("HYBRID"),
+  channellingFeeLkr: z.coerce
+    .number()
+    .int()
+    .min(0, "Fee cannot be negative.")
+    .max(100000),
+});
+
+export const createChannelMappingSchema = z.object({
+  doctorId: z.string().trim().min(1, "Select a doctor."),
+  providerId: z.string().trim().min(1, "Select an eChannelling provider."),
+  externalDoctorCode: z
+    .string()
+    .trim()
+    .min(2, "External doctor / SLMC channel code is required.")
+    .max(60),
+  hospitalBranch: z
+    .string()
+    .trim()
+    .min(2, "Hospital branch is required.")
+    .max(140),
+  consultationFeeLkr: z.coerce
+    .number()
+    .int()
+    .min(0, "Fee cannot be negative.")
+    .max(250000),
+  sessionSchedule: z
+    .string()
+    .trim()
+    .min(3, "Session schedule is required.")
+    .max(140),
+  externalBookingUrl: z.string().trim().max(300).optional(),
 });
 
 export const contactMessageSchema = z.object({

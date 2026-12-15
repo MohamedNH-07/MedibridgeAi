@@ -3,11 +3,13 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  Building2,
   Calendar,
   CheckCircle2,
   ChevronDown,
   Clock,
   Globe,
+  Link2,
   Search,
   Send,
   ShieldCheck,
@@ -21,6 +23,13 @@ export interface PublicDoctor {
   specialty: string;
   availableDays: string;
   bio: string | null;
+  channelMappings?: Array<{
+    id: string;
+    hospitalBranch: string;
+    consultationFeeLkr: number;
+    externalDoctorCode: string;
+    provider: { name: string; channellingFeeLkr: number };
+  }>;
 }
 
 export function DoctorDirectory({ doctors }: { doctors: PublicDoctor[] }) {
@@ -127,6 +136,29 @@ export function DoctorDirectory({ doctors }: { doctors: PublicDoctor[] }) {
                   <p className="mt-3 text-sm leading-relaxed text-slate-600">
                     {doctor.bio}
                   </p>
+                )}
+
+                {doctor.channelMappings && doctor.channelMappings.length > 0 && (
+                  <div className="mt-4 space-y-1.5 rounded-2xl border border-teal-100 bg-teal-50/50 p-3">
+                    <p className="flex items-center gap-1 text-[11px] font-bold text-teal-800">
+                      <Link2 className="h-3 w-3" />
+                      {doctor.channelMappings[0].provider.name}
+                    </p>
+                    <p className="flex items-center gap-1 text-[11px] text-slate-600">
+                      <Building2 className="h-3 w-3 shrink-0 text-teal-600" />
+                      <span className="truncate">
+                        {doctor.channelMappings[0].hospitalBranch}
+                      </span>
+                    </p>
+                    <p className="font-mono text-[11px] font-bold text-slate-800">
+                      LKR{" "}
+                      {doctor.channelMappings[0].consultationFeeLkr.toLocaleString()}{" "}
+                      <span className="font-sans font-normal text-slate-500">
+                        + {doctor.channelMappings[0].provider.channellingFeeLkr}{" "}
+                        channelling
+                      </span>
+                    </p>
+                  </div>
                 )}
               </div>
 

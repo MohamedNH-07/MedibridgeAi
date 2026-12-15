@@ -24,44 +24,79 @@ export default async function AdminPage() {
     redirect("/admin/login");
   }
 
-  const [appointments, doctors, users, messages, assistantLogs, auditLogs] =
-    await Promise.all([
-      prisma.appointment.findMany({
-        orderBy: [{ appointmentDate: "desc" }, { appointmentTime: "desc" }],
-        take: 150,
-        include: {
-          doctor: { select: { fullname: true, specialty: true } },
-        },
-      }),
-      prisma.doctor.findMany({
-        orderBy: [{ createdAt: "desc" }, { fullname: "asc" }],
-        include: {
-          _count: { select: { appointments: true } },
-        },
-      }),
-      prisma.user.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 150,
-        include: {
-          _count: { select: { appointments: true } },
-        },
-      }),
-      prisma.contactMessage.findMany({
-        orderBy: [{ isRead: "asc" }, { createdAt: "desc" }],
-        take: 150,
-      }),
-      prisma.assistantLog.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 100,
-        include: {
-          user: { select: { fullname: true, email: true } },
-        },
-      }),
-      prisma.auditLog.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 150,
-      }),
-    ]);
+  const [
+    appointments,
+    doctors,
+    users,
+    messages,
+    assistantLogs,
+    auditLogs,
+    channelProviders,
+    channelMappings,
+  ] = await Promise.all([
+    prisma.appointment.findMany({
+      orderBy: [{ appointmentDate: "desc" }, { appointmentTime: "desc" }],
+      take: 150,
+      include: {
+        doctor: { select: { fullname: true, specialty: true } },
+        channelProvider: { select: { name: true } },
+      },
+    }),
+    prisma.doctor.findMany({
+      orderBy: [{ createdAt: "desc" }, { fullname: "asc" }],
+      include: {
+        _count: { select: { appointments: true } },
+      },
+    }),
+    prisma.user.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 150,
+      include: {
+        _count: { select: { appointments: true } },
+      },
+    }),
+    prisma.contactMessage.findMany({
+      orderBy: [{ isRead: "asc" }, { createdAt: "desc" }],
+      take: 150,
+    }),
+    prisma.assistantLog.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      include: {
+        user: { select: { fullname: true, email: true } },
+      },
+    }),
+    prisma.auditLog.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 150,
+    }),
+    prisma.channelProvider.findMany({
+      orderBy: [{ isEnabled: "desc" }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        name: true,
+        providerCode: true,
+        hospitalName: true,
+        hospitalCode: true,
+        portalUrl: true,
+        apiEndpoint: true,
+        apiKeyHint: true,
+        syncMode: true,
+        channellingFeeLkr: true,
+        isEnabled: true,
+        lastSyncedAt: true,
+        lastSyncStatus: true,
+        _count: { select: { doctorMappings: true, appointments: true } },
+      },
+    }),
+    prisma.doctorChannelMapping.findMany({
+      orderBy: { createdAt: "desc" },
+      include: {
+        doctor: { select: { fullname: true, specialty: true } },
+        provider: { select: { name: true } },
+      },
+    }),
+  ]);
 
   const data: AdminConsoleData = {
     adminName: user.fullname,
@@ -78,6 +113,11 @@ export default async function AdminPage() {
       visitType: a.visitType,
       reason: a.reason,
       status: a.status,
+      channelSource: a.channelSource,
+      channelProviderName: a.channelProvider?.name ?? null,
+      hospitalBranch: a.hospitalBranch,
+      externalChannelRef: a.externalChannelRef,
+      channelSyncStatus: a.channelSyncStatus,
       createdAt: a.createdAt.toISOString(),
       doctor: a.doctor,
     })),
@@ -128,6 +168,37 @@ export default async function AdminPage() {
       targetType: entry.targetType,
       ipAddress: entry.ipAddress,
       createdAt: entry.createdAt.toISOString(),
+    })),
+    channelProviders: channelProviders.map((p) => ({
+      id: p.id,
+      name: p.name,
+      providerCode: p.providerCode,
+      hospitalName: p.hospitalName,
+      hospitalCode: p.hospitalCode,
+      portalUrl: p.portalUrl,
+      apiEndpoint: p.apiEndpoint,
+      apiKeyHint: p.apiKeyHint,
+      syncMode: p.syncMode,
+      channellingFeeLkr: p.channellingFeeLkr,
+      isEnabled: p.isEnabled,
+      lastSyncedAt: p.lastSyncedAt ? p.lastSyncedAt.toISOString() : null,
+      lastSyncStatus: p.lastSyncStatus,
+      mappingCount: p._count.doctorMappings,
+      appointmentCount: p._count.appointments,
+    })),
+    channelMappings: channelMappings.map((m) => ({
+      id: m.id,
+      doctorId: m.doctorId,
+      doctorName: m.doctor.fullname,
+      doctorSpecialty: m.doctor.specialty,
+      providerId: m.providerId,
+      providerName: m.provider.name,
+      externalDoctorCode: m.externalDoctorCode,
+      hospitalBranch: m.hospitalBranch,
+      consultationFeeLkr: m.consultationFeeLkr,
+      sessionSchedule: m.sessionSchedule,
+      externalBookingUrl: m.externalBookingUrl,
+      isActive: m.isActive,
     })),
   };
 

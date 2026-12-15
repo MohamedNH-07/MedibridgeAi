@@ -38,6 +38,9 @@ export async function PATCH(
 
   const { id } = await context.params;
   const newStatus = parsed.data.status;
+  if (!newStatus) {
+    return jsonError("Choose a valid appointment status.", 400);
+  }
 
   try {
     // Strictly enforce doctor ownership via doctorId
