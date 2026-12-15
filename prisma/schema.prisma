@@ -1,0 +1,118 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id              String           @id @default(cuid())
+  fullname        String
+  email           String           @unique
+  phone           String
+  passwordHash    String
+  role            String           @default("PATIENT") // PATIENT | ADMIN
+  tokenVersion    Int              @default(0)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  appointments    Appointment[]
+  contactMessages ContactMessage[]
+  assistantLogs   AssistantLog[]
+
+  @@index([role])
+}
+
+model Doctor {
+  id            String        @id @default(cuid())
+  fullname      String
+  email         String        @unique
+  phone         String
+  specialty     String
+  availableDays String
+  bio           String?
+  passwordHash  String
+  isActive      Boolean       @default(true)
+  tokenVersion  Int           @default(0)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  appointments  Appointment[]
+
+  @@index([isActive, specialty])
+}
+
+model Appointment {
+  id              String   @id @default(cuid())
+  bookingCode     String   @unique
+  userId          String
+  doctorId        String
+  patientName     String
+  email           String
+  phone           String
+  nic             String
+  appointmentDate String   // YYYY-MM-DD
+  appointmentTime String   // HH:MM
+  visitType       String   // CLINIC_VISIT | ONLINE_CONSULTATION | FOLLOW_UP
+  reason          String
+  status          String   @default("PENDING_CONFIRMATION") // PENDING_CONFIRMATION | CONFIRMED | COMPLETED | CANCELLED
+  slotLockKey     String?  @unique // "<doctorId>:<YYYY-MM-DD>:<HH:MM>" while active; null when cancelled
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+
+  @@index([userId, appointmentDate])
+  @@index([doctorId, appointmentDate])
+  @@index([nic])
+  @@index([status])
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  userId    String?
+  fullname  String
+  email     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([isRead, createdAt])
+  @@index([userId])
+}
+
+model AssistantLog {
+  id                   String   @id @default(cuid())
+  userId               String?
+  sessionToken         String
+  userMessage          String
+  botReply             String
+  urgency              String   @default("ROUTINE") // EMERGENCY | URGENT | ROUTINE | SELF_CARE
+  recommendedSpecialty String?
+  engine               String   @default("clinical-rules")
+  createdAt            DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([urgency, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorRole  String   // PATIENT | DOCTOR | ADMIN | GUEST
+  actorEmail String?
+  action     String
+  targetType String?
+  targetId   String?
+  ipAddress  String?
+  metadata   String?
+  createdAt  DateTime @default(now())
+
+  @@index([action, createdAt])
+  @@index([actorId])
+}
