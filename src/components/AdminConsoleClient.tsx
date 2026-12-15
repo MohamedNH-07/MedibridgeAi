@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import {
   Bot,
   Calendar,
+  Download,
   KeyRound,
   LayoutDashboard,
   Mail,
   Plus,
+  Search,
   Shield,
   Stethoscope,
   Users,
@@ -103,6 +105,7 @@ export function AdminConsoleClient({ data }: { data: AdminConsoleData }) {
   const router = useRouter();
   const [tab, setTab] = useState<TabId>("overview");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [aptSearch, setAptSearch] = useState<string>("");
   const [notice, setNotice] = useState<{
     type: "success" | "error";
     text: string;
@@ -126,10 +129,67 @@ export function AdminConsoleClient({ data }: { data: AdminConsoleData }) {
   const pendingCount = data.appointments.filter(
     (a) => a.status === "PENDING_CONFIRMATION"
   ).length;
-  const filteredAppointments =
-    statusFilter === "ALL"
-      ? data.appointments
-      : data.appointments.filter((a) => a.status === statusFilter);
+  const filteredAppointments = data.appointments.filter((a) => {
+    const matchesStatus = statusFilter === "ALL" || a.status === statusFilter;
+    const q = aptSearch.trim().toLowerCase();
+    const matchesQuery =
+      !q ||
+      a.bookingCode.toLowerCase().includes(q) ||
+      a.patientName.toLowerCase().includes(q) ||
+      a.nic.toLowerCase().includes(q) ||
+      a.doctor.fullname.toLowerCase().includes(q);
+    return matchesStatus && matchesQuery;
+  });
+
+  function exportAppointmentsCsv() {
+    // Prefix spreadsheet formula characters to prevent CSV injection
+    const csvCell = (val: string) => {
+      const safe = /^[=+\-@\t\r]/.test(val) ? `'${val}` : val;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const header = [
+      "Booking Code",
+      "Patient",
+      "NIC",
+      "Email",
+      "Phone",
+      "Doctor",
+      "Specialty",
+      "Date",
+      "Time",
+      "Visit Type",
+      "Status",
+    ];
+    const lines = [
+      header.map(csvCell).join(","),
+      ...filteredAppointments.map((a) =>
+        [
+          a.bookingCode,
+          a.patientName,
+          a.nic,
+          a.email,
+          a.phone,
+          a.doctor.fullname,
+          a.doctor.specialty,
+          a.appointmentDate,
+          a.appointmentTime,
+          a.visitType,
+          a.status,
+        ]
+          .map(csvCell)
+          .join(",")
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `medibridge-appointments-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
 
   async function updateAppointmentStatus(id: string, status: string) {
     setNotice(null);
@@ -419,19 +479,39 @@ export function AdminConsoleClient({ data }: { data: AdminConsoleData }) {
               <h2 className="text-xl font-bold text-slate-900">
                 All Appointments ({filteredAppointments.length})
               </h2>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                aria-label="Filter appointments by status"
-                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700"
-              >
-                <option value="ALL">All statuses</option>
-                {APPOINTMENT_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {APPOINTMENT_STATUS_LABELS[s]}
-                  </option>
-                ))}
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={aptSearch}
+                    onChange={(e) => setAptSearch(e.target.value)}
+                    placeholder="Search code, patient, NIC..."
+                    className="w-52 rounded-xl border border-slate-300 bg-white py-2 pr-3 pl-8 text-xs focus:border-teal-600 focus:outline-none"
+                  />
+                </div>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  aria-label="Filter appointments by status"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700"
+                >
+                  <option value="ALL">All statuses</option>
+                  {APPOINTMENT_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {APPOINTMENT_STATUS_LABELS[s]}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={exportAppointmentsCsv}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Export CSV
+                </button>
+              </div>
             </div>
 
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">

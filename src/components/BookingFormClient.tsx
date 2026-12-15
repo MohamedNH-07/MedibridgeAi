@@ -1,8 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarCheck, ShieldAlert } from "lucide-react";
+import {
+  Building2,
+  CalendarCheck,
+  Clock,
+  RefreshCw,
+  ShieldAlert,
+  Video,
+} from "lucide-react";
 import { VISIT_TYPES, VISIT_TYPE_LABELS } from "@/lib/validation";
 
 interface DoctorOption {
@@ -12,33 +19,20 @@ interface DoctorOption {
   availableDays: string;
 }
 
+interface SlotItem {
+  time: string;
+  period: "Morning" | "Afternoon" | "Evening";
+  available: boolean;
+}
+
 interface BookingFormClientProps {
   doctors: DoctorOption[];
   defaultDoctorId: string;
+  defaultReason?: string;
   defaultName: string;
   defaultEmail: string;
   defaultPhone: string;
 }
-
-const TIME_SLOTS = [
-  "08:30",
-  "09:00",
-  "09:30",
-  "10:00",
-  "10:30",
-  "11:00",
-  "11:30",
-  "13:30",
-  "14:00",
-  "14:30",
-  "15:00",
-  "15:30",
-  "16:00",
-  "16:30",
-  "17:00",
-  "18:00",
-  "19:00",
-];
 
 function getTodayDateString() {
   const now = new Date();
@@ -51,6 +45,7 @@ function getTodayDateString() {
 export function BookingFormClient({
   doctors,
   defaultDoctorId,
+  defaultReason = "",
   defaultName,
   defaultEmail,
   defaultPhone,
@@ -66,19 +61,61 @@ export function BookingFormClient({
   const [phone, setPhone] = useState(defaultPhone);
   const [nic, setNic] = useState("");
   const [appointmentDate, setAppointmentDate] = useState(today);
-  const [appointmentTime, setAppointmentTime] = useState("10:00");
+  const [appointmentTime, setAppointmentTime] = useState("");
   const [visitType, setVisitType] = useState<string>("CLINIC_VISIT");
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(defaultReason);
+
+  const [slots, setSlots] = useState<SlotItem[]>([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const selectedDoctor = doctors.find((d) => d.id === doctorId);
 
+  // Fetch live occupied/available slots whenever doctor or date changes
+  useEffect(() => {
+    if (!doctorId || !appointmentDate) return;
+    let cancelled = false;
+
+    async function loadSlots() {
+      setLoadingSlots(true);
+      try {
+        const res = await fetch(
+          `/api/appointments/slots?doctorId=${encodeURIComponent(doctorId)}&date=${encodeURIComponent(appointmentDate)}`
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as { slots?: SlotItem[] };
+        if (cancelled || !data.slots) return;
+        setSlots(data.slots);
+        // Auto-select first available slot if current selection is unavailable
+        setAppointmentTime((prev) => {
+          const stillOpen = data.slots?.some(
+            (s) => s.time === prev && s.available
+          );
+          if (stillOpen) return prev;
+          return data.slots?.find((s) => s.available)?.time ?? "";
+        });
+      } finally {
+        if (!cancelled) setLoadingSlots(false);
+      }
+    }
+
+    void loadSlots();
+    return () => {
+      cancelled = true;
+    };
+  }, [doctorId, appointmentDate]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    setSubmitting(true);
 
+    if (!appointmentTime) {
+      setError("Please select an available time slot.");
+      return;
+    }
+
+    setSubmitting(true);
     try {
       const res = await fetch("/api/appointments", {
         method: "POST",
@@ -107,9 +144,7 @@ export function BookingFormClient({
       }
 
       const code = data.appointment?.bookingCode ?? "";
-      router.push(
-        `/dashboard?booked=${encodeURIComponent(code)}`
-      );
+      router.push(`/dashboard?booked=${encodeURIComponent(code)}`);
       router.refresh();
     } catch {
       setError("Network error while saving your booking.");
@@ -118,40 +153,60 @@ export function BookingFormClient({
     }
   }
 
+  const periods: Array<"Morning" | "Afternoon" | "Evening"> = [
+    "Morning",
+    "Afternoon",
+    "Evening",
+  ];
+
+  const visitIcons: Record<string, typeof Building2> = {
+    CLINIC_VISIT: Building2,
+    ONLINE_CONSULTATION: Video,
+    FOLLOW_UP: RefreshCw,
+  };
+
   return (
     <div className="grid gap-10 lg:grid-cols-12">
-      <div className="space-y-6 lg:col-span-5">
+      <div className="space-y-6 lg:col-span-4">
         <div>
-          <p className="text-xs font-bold tracking-wider text-teal-700 uppercase">
-            Conflict-Free Booking
-          </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
-            Request care with the right specialist
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800 ring-1 ring-teal-200">
+            <Clock className="h-3.5 w-3.5" />
+            Real-Time Slot Availability
+          </span>
+          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-slate-900">
+            Book your appointment
           </h1>
-          <p className="mt-3 text-sm leading-relaxed text-slate-600">
-            Select your preferred doctor, date, time slot, and visit type. Your
-            slot is locked atomically in our database so two patients can never
-            be double-booked for the same time.
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">
+            Live availability syncs directly from PostgreSQL. Occupied slots are
+            disabled automatically so double bookings never occur.
           </p>
         </div>
 
         {selectedDoctor && (
-          <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-5">
-            <p className="text-xs font-semibold text-teal-700 uppercase">
+          <div className="rounded-3xl border border-teal-200 bg-gradient-to-br from-teal-50 to-white p-5 shadow-xs">
+            <p className="text-xs font-bold tracking-wider text-teal-700 uppercase">
               Selected Specialist
             </p>
-            <p className="mt-1 text-lg font-bold text-slate-900">
+            <p className="mt-1.5 text-lg font-extrabold text-slate-900">
               {selectedDoctor.fullname}
             </p>
-            <p className="text-sm font-medium text-teal-800">
+            <p className="text-sm font-semibold text-teal-700">
               {selectedDoctor.specialty}
             </p>
-            <p className="mt-2 text-xs text-slate-600">
-              Available clinic days:{" "}
+            <p className="mt-3 text-xs text-slate-600">
+              Regular Clinic Days:{" "}
               <strong className="text-slate-900">
                 {selectedDoctor.availableDays}
               </strong>
             </p>
+            {appointmentDate && appointmentTime && (
+              <div className="mt-4 rounded-2xl border border-teal-200 bg-white px-3.5 py-2.5 text-xs">
+                <span className="text-slate-500">Selected Slot: </span>
+                <strong className="font-mono text-teal-800">
+                  {appointmentDate} @ {appointmentTime}
+                </strong>
+              </div>
+            )}
           </div>
         )}
 
@@ -161,19 +216,19 @@ export function BookingFormClient({
             Emergency Notice
           </div>
           <p className="mt-1.5 text-xs leading-relaxed text-amber-800">
-            This form is for routine and scheduled consultations. If symptoms
-            are urgent or life-threatening, dial <strong>1990</strong> or visit
-            emergency care immediately.
+            This scheduler is for non-emergency care. For urgent symptoms, dial{" "}
+            <strong>1990 (Suwa Seriya)</strong> or go to the nearest hospital
+            emergency unit immediately.
           </p>
         </div>
       </div>
 
       <form
         onSubmit={handleSubmit}
-        className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 lg:col-span-7"
+        className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 lg:col-span-8"
       >
         <h2 className="text-xl font-bold text-slate-900">
-          Appointment Details
+          1. Select Specialist, Date &amp; Live Slot
         </h2>
 
         {error && (
@@ -185,12 +240,156 @@ export function BookingFormClient({
           </div>
         )}
 
-        <div className="mt-6 space-y-4">
+        <div className="mt-5 space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="book-doctor"
+                className="block text-sm font-semibold text-slate-700"
+              >
+                Doctor &amp; Specialty
+              </label>
+              <select
+                id="book-doctor"
+                required
+                value={doctorId}
+                onChange={(e) => setDoctorId(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              >
+                {doctors.map((doc) => (
+                  <option key={doc.id} value={doc.id}>
+                    {doc.fullname} — {doc.specialty}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="book-date"
+                className="block text-sm font-semibold text-slate-700"
+              >
+                Appointment Date
+              </label>
+              <input
+                id="book-date"
+                type="date"
+                required
+                min={today}
+                value={appointmentDate}
+                onChange={(e) => setAppointmentDate(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Interactive Live Time-Slot Pill Grid */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-xs font-bold tracking-wider text-slate-600 uppercase">
+                Available Time Slots
+              </span>
+              <div className="flex items-center gap-3 text-[11px] font-medium text-slate-500">
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-full bg-teal-600" />
+                  Selected
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-full bg-white ring-1 ring-slate-300" />
+                  Open
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-full bg-slate-200" />
+                  Booked
+                </span>
+              </div>
+            </div>
+
+            {loadingSlots ? (
+              <p className="py-6 text-center text-xs text-slate-500">
+                Checking live schedule...
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {periods.map((period) => {
+                  const items = slots.filter((s) => s.period === period);
+                  if (items.length === 0) return null;
+                  return (
+                    <div key={period}>
+                      <p className="mb-1.5 text-[11px] font-semibold text-slate-500 uppercase">
+                        {period}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {items.map((slot) => {
+                          const selected = appointmentTime === slot.time;
+                          return (
+                            <button
+                              key={slot.time}
+                              type="button"
+                              disabled={!slot.available}
+                              onClick={() => setAppointmentTime(slot.time)}
+                              className={`rounded-xl px-3 py-2 font-mono text-xs font-semibold transition ${
+                                !slot.available
+                                  ? "cursor-not-allowed bg-slate-200/80 text-slate-400 line-through"
+                                  : selected
+                                    ? "bg-teal-600 text-white shadow-sm ring-2 ring-teal-600/30"
+                                    : "border border-slate-200 bg-white text-slate-700 hover:border-teal-500 hover:text-teal-700"
+                              }`}
+                            >
+                              {slot.time}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Visit Type Selector Cards */}
+          <div>
+            <span className="block text-sm font-semibold text-slate-700">
+              Visit Type
+            </span>
+            <div className="mt-2 grid gap-3 sm:grid-cols-3">
+              {VISIT_TYPES.map((vt) => {
+                const Icon = visitIcons[vt] ?? Building2;
+                const active = visitType === vt;
+                return (
+                  <button
+                    key={vt}
+                    type="button"
+                    onClick={() => setVisitType(vt)}
+                    className={`flex items-center gap-2.5 rounded-2xl border p-3.5 text-left text-xs font-bold transition ${
+                      active
+                        ? "border-teal-600 bg-teal-50 text-teal-900 shadow-2xs"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                    }`}
+                  >
+                    <Icon
+                      className={`h-4 w-4 shrink-0 ${
+                        active ? "text-teal-600" : "text-slate-400"
+                      }`}
+                    />
+                    <span>{VISIT_TYPE_LABELS[vt]}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <hr className="border-slate-200" />
+          <h2 className="text-xl font-bold text-slate-900">
+            2. Patient Details
+          </h2>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="book-name"
-                className="block text-sm font-medium text-slate-700"
+                className="block text-sm font-semibold text-slate-700"
               >
                 Patient Full Name
               </label>
@@ -207,7 +406,7 @@ export function BookingFormClient({
             <div>
               <label
                 htmlFor="book-nic"
-                className="block text-sm font-medium text-slate-700"
+                className="block text-sm font-semibold text-slate-700"
               >
                 Sri Lankan NIC Number
               </label>
@@ -218,7 +417,7 @@ export function BookingFormClient({
                 value={nic}
                 onChange={(e) => setNic(e.target.value)}
                 placeholder="e.g. 200112345678 or 981234567V"
-                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 uppercase focus:border-teal-600 focus:outline-none"
+                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm text-slate-900 uppercase focus:border-teal-600 focus:outline-none"
               />
             </div>
           </div>
@@ -227,7 +426,7 @@ export function BookingFormClient({
             <div>
               <label
                 htmlFor="book-email"
-                className="block text-sm font-medium text-slate-700"
+                className="block text-sm font-semibold text-slate-700"
               >
                 Email Address
               </label>
@@ -244,7 +443,7 @@ export function BookingFormClient({
             <div>
               <label
                 htmlFor="book-phone"
-                className="block text-sm font-medium text-slate-700"
+                className="block text-sm font-semibold text-slate-700"
               >
                 Phone Number
               </label>
@@ -262,96 +461,10 @@ export function BookingFormClient({
 
           <div>
             <label
-              htmlFor="book-doctor"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Doctor &amp; Specialty
-            </label>
-            <select
-              id="book-doctor"
-              required
-              value={doctorId}
-              onChange={(e) => setDoctorId(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
-            >
-              {doctors.map((doc) => (
-                <option key={doc.id} value={doc.id}>
-                  {doc.fullname} — {doc.specialty} ({doc.availableDays})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div>
-              <label
-                htmlFor="book-date"
-                className="block text-sm font-medium text-slate-700"
-              >
-                Date
-              </label>
-              <input
-                id="book-date"
-                type="date"
-                required
-                min={today}
-                value={appointmentDate}
-                onChange={(e) => setAppointmentDate(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="book-time"
-                className="block text-sm font-medium text-slate-700"
-              >
-                Time Slot
-              </label>
-              <select
-                id="book-time"
-                required
-                value={appointmentTime}
-                onChange={(e) => setAppointmentTime(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
-              >
-                {TIME_SLOTS.map((slot) => (
-                  <option key={slot} value={slot}>
-                    {slot}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="book-visit-type"
-                className="block text-sm font-medium text-slate-700"
-              >
-                Visit Type
-              </label>
-              <select
-                id="book-visit-type"
-                required
-                value={visitType}
-                onChange={(e) => setVisitType(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
-              >
-                {VISIT_TYPES.map((vt) => (
-                  <option key={vt} value={vt}>
-                    {VISIT_TYPE_LABELS[vt]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label
               htmlFor="book-reason"
-              className="block text-sm font-medium text-slate-700"
+              className="block text-sm font-semibold text-slate-700"
             >
-              Reason for Visit
+              Reason for Visit / Symptoms
             </label>
             <textarea
               id="book-reason"
@@ -361,20 +474,20 @@ export function BookingFormClient({
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Briefly describe your symptoms or consultation request..."
+              placeholder="Briefly describe your symptoms, duration, or consultation request..."
               className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
             />
           </div>
 
           <button
             type="submit"
-            disabled={submitting || doctors.length === 0}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700 disabled:opacity-60"
+            disabled={submitting || doctors.length === 0 || !appointmentTime}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-teal-600 px-6 py-3.5 text-sm font-bold text-white shadow-md shadow-teal-600/20 transition hover:bg-teal-700 disabled:opacity-60"
           >
             <CalendarCheck className="h-4 w-4" />
             {submitting
-              ? "Reserving time slot..."
-              : "Confirm Appointment Request"}
+              ? "Locking time slot..."
+              : `Confirm Booking${appointmentTime ? ` (${appointmentTime})` : ""}`}
           </button>
         </div>
       </form>

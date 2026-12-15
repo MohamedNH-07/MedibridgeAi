@@ -14,14 +14,14 @@ export const metadata = {
 export default async function BookPage({
   searchParams,
 }: {
-  searchParams: Promise<{ doctorId?: string }>;
+  searchParams: Promise<{ doctorId?: string; reason?: string }>;
 }) {
   const user = await getSessionUser();
   if (!user || (user.role !== "PATIENT" && user.role !== "ADMIN")) {
     redirect("/login?reason=auth&next=/book");
   }
 
-  const [{ doctorId }, doctors] = await Promise.all([
+  const [{ doctorId, reason }, doctors] = await Promise.all([
     searchParams,
     prisma.doctor.findMany({
       where: { isActive: true },
@@ -47,6 +47,7 @@ export default async function BookPage({
         <BookingFormClient
           doctors={doctors}
           defaultDoctorId={validDefaultDoctorId}
+          defaultReason={reason?.slice(0, 500) ?? ""}
           defaultName={user.fullname}
           defaultEmail={user.email}
           defaultPhone={user.phone}
